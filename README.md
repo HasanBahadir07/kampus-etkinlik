@@ -31,12 +31,13 @@ npm run dev
 
 Ayrıntılar: [frontend/README.md](frontend/README.md)
 
-## Backend (Sprint 7)
+## Backend (Sprint 10)
 
 ```
 cd backend
 npm install
-cp .env.example .env
+cp .env.example .env      # MONGODB_URI ve JWT_SECRET doldurulur
+npm run seed
 npm run dev
 ```
 
@@ -44,7 +45,7 @@ API `http://localhost:3000` adresinde açılır. REST sözleşmesi: [backend/REA
 
 ## Klasörler
 
-- `backend/`: Sprint 7, Express REST API
+- `backend/`: Sprint 7–10, Express REST API, MongoDB, JWT ile kayıt/giriş
 - `frontend/`: Sprint 4–6 ve vize, React uygulaması
 - `sprint1/`: semantik HTML sayfaları
 - `sprint2/`: CSS

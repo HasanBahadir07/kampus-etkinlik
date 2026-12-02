@@ -1,69 +1,90 @@
-# Kampüs Etkinlikleri · Backend (Sprint 9)
+# Kampüs Etkinlikleri · Backend (Sprint 10)
 
 Hasan Bahadır Yıldız · 2311012017
 
-Etkinlikleri JSON olarak veren Node + Express REST API. Sprint 9 ile tam CRUD: etkinlik eklenir, güncellenir, silinir, aranır; yaklaşan etkinlikler ayrı listelenir. Veriler MongoDB'de durur; uygulama veritabanıyla Mongoose üzerinden konuşur. Geliştirmede yerel MongoDB, canlıda MongoDB Atlas (Frankfurt, M0) kullanılır.
+Etkinlikleri JSON olarak veren Node + Express REST API. Veriler MongoDB'de durur; uygulama veritabanıyla Mongoose üzerinden konuşur. Geliştirmede yerel MongoDB, canlıda MongoDB Atlas (Frankfurt, M0) kullanılır.
+
+Sprint 10 ile kullanıcılar kaydolur, giriş yapar ve JWT token alır. Etkinlikleri herkes okuyabilir; oluşturmak için token gerekir, değiştirmek ve silmek için etkinliğin sahibi olmak gerekir.
 
 ## Çalıştırma
 
 ```
 cd backend
 npm install
-cp .env.example .env      # MONGODB_URI satırına Atlas adresini yaz
-npm run seed              # 6 test etkinliğini veritabanına yükle
+cp .env.example .env      # MONGODB_URI ve JWT_SECRET satırlarını doldur
+npm run seed              # seed kullanıcısı + 6 test etkinliği
 npm run dev
 ```
 
-Sunucu `http://localhost:3000` adresinde açılır. Açılırken önce veritabanına bağlanır; bağlanamazsa hata verip kapanır.
+Sunucu `http://localhost:3000` adresinde açılır. Açılırken `JWT_SECRET` ya da `JWT_EXPIRES_IN` yoksa hata verip durur; sonra veritabanına bağlanır, bağlanamazsa yine durur.
 
 | Komut | Ne yapar |
 | ----- | -------- |
 | `npm run dev` | `node --watch` ile başlatır; dosya değişince yeniden başlar |
 | `npm start` | Sunucuyu izleme olmadan başlatır |
-| `npm run seed` | `MONGODB_URI` veritabanındaki etkinlikleri silip 6 test etkinliğini yükler |
+| `npm run seed` | `MONGODB_URI` veritabanındaki etkinlikleri ve kullanıcıları silip seed kullanıcısını ve 6 etkinliği yükler |
 | `npm run seed:local` | Aynısını yerel `mongodb://localhost:27017/kampus` için yapar |
 
 ## Ortam değişkenleri
 
-| Değişken | Varsayılan | Açıklama |
-| -------- | ---------- | -------- |
-| `PORT` | `3000` | Sunucunun dinlediği port |
-| `MONGODB_URI` | `mongodb://localhost:27017/kampus` | Veritabanı adresi. Atlas için `mongodb+srv://...mongodb.net/kampus` |
+| Değişken | Zorunlu | Açıklama |
+| -------- | ------- | -------- |
+| `PORT` | hayır (`3000`) | Sunucunun dinlediği port |
+| `MONGODB_URI` | hayır (yerel `mongodb://localhost:27017/kampus`) | Veritabanı adresi. Atlas için `mongodb+srv://...mongodb.net/kampus` |
+| `JWT_SECRET` | **evet** | Token'ları imzalayan gizli anahtar. Uzun ve rastgele olmalı |
+| `JWT_EXPIRES_IN` | **evet** | Token'ın geçerlilik süresi, ör. `1h` |
 
-Gerçek değerler `.env` dosyasında durur ve GitHub'a gönderilmez. Hangi değişkenlerin gerektiği `.env.example` içinde. Loglarda adresin kullanıcı adı ve şifre kısmı `***` ile gizlenir.
+Rastgele bir secret üretmek için:
 
-## Veri modeli
+```
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+```
 
-`src/models/event-model.js` · koleksiyon: `events`
+Gerçek değerler `.env` dosyasında durur ve GitHub'a gönderilmez (`.gitignore`). Kodda yedek secret yoktur; secret her yerde `process.env.JWT_SECRET` ile okunur. Hangi değişkenlerin gerektiği `.env.example` içinde. Loglarda veritabanı adresinin kullanıcı adı ve şifre kısmı `***` ile gizlenir.
+
+## Veri modelleri
+
+### User · `src/models/user-model.js` · koleksiyon: `users`
+
+| Alan | Tür | Kural |
+| ---- | --- | ----- |
+| `name` | String | zorunlu |
+| `email` | String | zorunlu, benzersiz, küçük harfe çevrilir, boşluklar silinir |
+| `passwordHash` | String | zorunlu, bcrypt hash (maliyet 10). Düz parola hiç saklanmaz |
+| `createdAt`, `updatedAt` | Date | Mongoose otomatik ekler |
+
+`toJSON` ayarı `passwordHash` ve `__v` alanlarını siler; bu yüzden hiçbir yanıtta hash görünmez.
+
+### Event · `src/models/event-model.js` · koleksiyon: `events`
 
 | Alan | Tür | Kural |
 | ---- | --- | ----- |
 | `title` | String | zorunlu |
-| `category` | String | zorunlu, `Seminer` · `Atölye` · `Söyleşi` · `Yarışma` |
-| `date` | Date | zorunlu; API'de `GG-AA-YYYY` (ör. `15-10-2026`) |
+| `category` | String | zorunlu: `Seminer`, `Atölye`, `Söyleşi`, `Yarışma` |
+| `date` | Date | zorunlu. API'de `GG-AA-YYYY` (ör. `20-12-2026`), veritabanında gerçek tarih |
 | `time` | String | varsayılan `""` |
 | `capacity` | Number | varsayılan `0`, en az `0` |
 | `location` | String | varsayılan `""` |
 | `description` | String | varsayılan `""` |
+| `owner` | ObjectId → User | zorunlu. Etkinliği oluşturan kullanıcının `_id`'si, token'dan gelir |
 | `createdAt`, `updatedAt` | Date | Mongoose otomatik ekler |
-
-`_id`'yi MongoDB atar ve yanıtlarda `_id` olarak döner.
-
-Tarih API'de `"15-10-2026"` biçiminde gelir ve gider, veritabanında gerçek `Date` olarak durur (`src/utils/date.js`: `parseDate` / `formatDate`). Metin olarak saklansaydı `"05-11-2026"` `"15-10-2026"`dan küçük sayılır, Kasım Ekim'den önce sıralanırdı. `"2026-12-20"` ya da `"31-02-2026"` gibi değerler 400 döner.
 
 ## REST sözleşmesi
 
-| Method | Endpoint | Amaç | Başarılı | Hata | Durum |
-| ------ | -------- | ---- | -------- | ---- | ----- |
-| GET | `/health` | Sunucu ayakta mı? | 200 | — | çalışıyor |
-| GET | `/events` | Liste, tarihe göre sıralı (`?search=` & `?category=` isteğe bağlı) | 200 | — | çalışıyor |
-| GET | `/events/upcoming` | Bugün ve sonrası, en yakın önce | 200 | — | çalışıyor |
-| GET | `/events/:id` | Tek etkinlik | 200 | 404 | çalışıyor |
-| POST | `/events` | Yeni etkinlik | 201 | 400 | çalışıyor |
-| PATCH | `/events/:id` | Sadece gönderilen alanları güncelle, güncel kaydı döndür | 200 | 400, 404 | çalışıyor |
-| DELETE | `/events/:id` | Sil, gövde yok | 204 | 404 | çalışıyor |
+| Method | Endpoint | Token | Başarılı | Hata |
+| ------ | -------- | ----- | -------- | ---- |
+| GET | `/health` | — | 200 | — |
+| POST | `/auth/register` | — | 201 · kullanıcı | 400, 409 |
+| POST | `/auth/login` | — | 200 · `{ token, user }` | 400, 401 |
+| GET | `/auth/me` | gerekli | 200 · token sahibi | 401 |
+| GET | `/events` (`?search=` & `?category=`) | — | 200 · tarihe göre sıralı | — |
+| GET | `/events/upcoming` | — | 200 · bugün ve sonrası, en yakın önce | — |
+| GET | `/events/:id` | — | 200 | 404 |
+| POST | `/events` | gerekli | 201 | 400, 401 |
+| PATCH | `/events/:id` | gerekli, sahibi | 200 · güncel kayıt | 400, 401, 403, 404 |
+| DELETE | `/events/:id` | gerekli, sahibi | 204 · gövde yok | 401, 403, 404 |
 
-Status code'lar: 200 tamam · 201 oluşturuldu · 204 içerik yok · 400 eksik/yanlış veri · 404 bulunamadı · 500 veritabanı hatası
+Status code'lar: 200 tamam · 201 oluşturuldu · 204 içerik yok · 400 eksik/yanlış veri · 401 token yok ya da geçersiz · 403 başkasının etkinliği · 404 bulunamadı · 409 e-posta zaten kayıtlı · 500 sunucu hatası
 
 ### Hata biçimi
 
@@ -73,67 +94,79 @@ Bütün hatalar aynı biçimde döner:
 { "error": { "message": "Event not found" } }
 ```
 
-Geçersiz biçimdeki ya da olmayan id'ler (ör. `/events/yok`, silinmiş id) her endpoint'te 404 döner.
+Geçersiz biçimdeki id'ler (ör. `/events/yok`) de 404 döner.
+
+### Kayıt · POST /auth/register
+
+```json
+{ "name": "Ayşe", "email": "ayse@ornek.com", "password": "gizli123" }
+```
+
+201 → `{ "_id": "…", "name": "Ayşe", "email": "ayse@ornek.com", "createdAt": "…", "updatedAt": "…" }`
+
+Alanlardan biri eksikse 400, parola 6 karakterden kısaysa 400, e-posta kayıtlıysa (büyük/küçük harf fark etmez) 409.
+
+### Giriş · POST /auth/login
+
+```json
+{ "email": "ayse@ornek.com", "password": "gizli123" }
+```
+
+200 → `{ "token": "eyJhbGciOi…", "user": { "_id": "…", "name": "Ayşe", "email": "…" } }`
+
+E-posta kayıtlı değilse de parola yanlışsa da aynı yanıt döner: 401 `Invalid email or password`. Böylece sitede kimin kayıtlı olduğu öğrenilemez. Token'ın payload'ında sadece `sub` (kullanıcı `_id`'si) ve süre bilgisi vardır.
+
+### Token gönderme
+
+Korumalı isteklere başlık eklenir:
+
+```
+Authorization: Bearer eyJhbGciOi…
+```
+
+`src/middleware/auth.js` token'ı `jwt.verify` ile doğrular (decode değil). Başlık yoksa, `Bearer ` ile başlamıyorsa, token bozuksa, başka bir secret'la imzalanmışsa ya da süresi dolmuşsa 401 döner.
+
+### Sahiplik
+
+- POST `/events`: `owner` body'den değil token'dan alınır. Body'ye başka birinin `_id`'si yazılsa da yok sayılır.
+- PATCH ve DELETE: önce etkinlik bulunur (yoksa 404), sonra sahibine bakılır (değilse 403), sonra işlem yapılır.
+- PATCH ile `_id`, `createdAt`, `updatedAt`, `__v` ve `owner` değiştirilemez (400).
 
 ### POST /events gövdesi
 
-`title`, `category` ve `date` zorunlu; diğer alanlar isteğe bağlı. Şemaya uymayan veri (ör. `date: "2026-12-01"`, `category: "Parti"`, negatif `capacity`) 400 döner.
+`title`, `category` ve `date` zorunlu; diğer alanlar isteğe bağlı. Şemaya uymayan veri (ör. `date: "2026-12-20"`, `category: "Parti"`, negatif `capacity`) 400 döner.
 
 ```json
 {
   "title": "Git Atölyesi",
   "category": "Atölye",
-  "date": "01-12-2026",
+  "date": "20-12-2026",
   "capacity": 30
 }
 ```
-
-### PATCH /events/:id
-
-Sadece gönderilen alanlar değişir; yanıt kaydın güncel hâlidir. Şema kuralları (enum, trim, min, tarih) güncellemede de çalışır.
-
-| Body | Sonuç |
-| ---- | ----- |
-| `{ "capacity": 55 }` | 200 · sadece capacity değişti |
-| `{ "title": "  Yeni Başlık  " }` | 200 · `"Yeni Başlık"` (trim) |
-| `{ }` | 400 · Body is empty |
-| `{ "category": "Parti" }` | 400 · enum dışında |
-| `{ "_id": "abc" }` | 400 · _id cannot be changed (`createdAt`, `updatedAt`, `__v` da) |
-| olmayan id | 404 · Event not found |
-
-### DELETE /events/:id
-
-Silinince `204 No Content`, yanıt gövdesi yok. Aynı id ikinci kez silinmek istenirse 404.
-
-### Arama ve filtre
-
-| Adres | Filtre |
-| ----- | ------ |
-| `/events` | hepsi |
-| `/events?category=Atölye` | kategori birebir |
-| `/events?search=atölye` | başlıkta geçen, büyük/küçük harf fark etmez (`$regex`, `$options: "i"`) |
-| `/events?search=atölye&category=Atölye` | ikisi birden |
-
-Aramadaki `( * ?` gibi özel işaretler kaçırılır; `?search=(` 500 değil boş liste döner.
-
-### GET /events/upcoming
-
-Tarihi bugün ya da sonrası olan etkinlikler (`date: { $gte: bugünün başı }`), en yakın önce. Seed'deki iki geçmiş etkinlik (Robotik Atölyesi 15-10-2026, Web Tasarım Atölyesi 05-11-2026) bu listede yer almaz. Route, `/:id`'den önce tanımlıdır; yoksa `upcoming` bir id sanılıp 404 dönerdi.
 
 ## Klasör yapısı
 
 ```
 backend/
   src/
-    app.js                           Express uygulaması, middleware, route'ları bağlar
-    server.js                        .env'i okur, veritabanına bağlanır, portu dinler
-    models/db.js                     Mongoose bağlantısı, bağlantı olayları, düzgün kapanış
-    models/event.js                  Etkinlik şeması ve Event modeli
-    routes/event-routes.js           Hangi adres hangi fonksiyona gider
-    controllers/event-controller.js  İsteği işler, Event modeliyle veritabanına sorar
-    data/events.js                   6 test etkinliği
-    data/seed.js                     Test etkinliklerini veritabanına yükler
-  requests/kampus-api.json           Postman collection (6 istek)
+    app.js                           Express uygulaması, route'lar (/auth, /events), hata yakalayıcı
+    server.js                        .env'i okur, secret yoksa durur, veritabanına bağlanır, portu dinler
+    seed.js                          Seed kullanıcısını ve test etkinliklerini yükler
+    config/db.js                     Mongoose bağlantısı, bağlantı olayları, düzgün kapanış
+    middleware/auth.js               Bearer token'ı doğrular, req.user = { id }
+    models/user-model.js             Kullanıcı şeması (passwordHash yanıtlarda gizli)
+    models/event-model.js            Etkinlik şeması (+ owner)
+    controllers/auth-controller.js   register, login, me
+    controllers/event-controller.js  Etkinlik CRUD ve sahiplik kontrolü
+    routes/auth-routes.js            /auth/register, /auth/login, /auth/me
+    routes/event-routes.js           /events (yazma rotalarında auth)
+    utils/date.js                    GG-AA-YYYY ↔ Date
+    data/seed-events.js              6 test etkinliği (2'si geçmiş tarihli)
+  requests/kampus-api.json           Sprint 9 Postman collection (18 istek, 45 test)
+  requests/kampus-auth.json          Sprint 10 Postman collection (26 istek, 57 test)
+  requests/run-results.json          Sprint 9 Collection Runner sonucu
+  requests/run-results-sprint10.json Sprint 10 koleksiyonu sonucu
   .env.example
   .gitignore
   package.json
@@ -141,29 +174,33 @@ backend/
 
 ## Test
 
-`requests/kampus-api.json` Sprint 9 collection'ıdır (18 istek, 45 test). Postman › Import ile içe aktar; adres `baseUrl` değişkeninde (`http://localhost:3000`).
-
-```
-npm run seed
-npm run dev
-```
-
-Sonra collection'a sağ tık › Run collection › Run. Hedef: 18 istek, 45 test, hepsi yeşil. Sonuç Runner › Export Results ile `requests/run-results.json` olarak kaydedilir.
-
-02. istek listedeki ilk `_id`'yi, 05. istek yeni oluşan kaydın `_id`'sini kaydeder. PATCH ve DELETE o yeni kayıtla çalışır, seed verisi bozulmaz; istediğin kadar tekrar çalıştırılabilir.
-
-| # | İstek | Beklenen |
-| - | ----- | -------- |
-| 01–04 | health, liste, tek kayıt, olmayan kayıt | 200, 200, 200, 404 |
-| 05–07 | POST: tam body, eksik veri, yanlış tarih biçimi | 201, 400, 400 |
-| 08–13 | PATCH: capacity, tarih, boş body, geçersiz kategori, _id, olmayan id | 200, 200, 400, 400, 400, 404 |
-| 14–15 | `?search=atölye`, `?search=atölye&category=Atölye` | 200 |
-| 16 | `/events/upcoming` | 200 · geçmiş tarihli yok, sıralı |
-| 17–18 | DELETE, aynı kaydı tekrar DELETE | 204, 404 |
-
-Terminalden (sunucu açıkken):
+Sunucu açıkken (`npm run seed`, sonra `npm run dev`):
 
 ```
 npm i -g newman
-newman run https://webdersi.vercel.app/test.json
+newman run requests/kampus-auth.json
 ```
+
+`requests/kampus-auth.json` Postman'e de içe aktarılabilir (Import). Adres `baseUrl` değişkeninde (`http://localhost:3000`). Her çalıştırma yeni e-postalarla A ve B kullanıcılarını oluşturduğu için istediğin kadar tekrar çalıştırılabilir. Login istekleri token'ı `tokenA` / `tokenB` koleksiyon değişkenine yazar; diğer istekler Authorization sekmesinde Bearer Token olarak bunu kullanır.
+
+| # | Senaryo | Beklenen |
+| - | ------- | -------- |
+| 01–02 | A ve B kaydolur | 201, `passwordHash` yok |
+| 03 | Aynı e-posta (büyük harfle) | 409 |
+| 04–05 | Eksik alan, kısa parola | 400 |
+| 06–07 | A ve B giriş yapar | 200, `{ token, user }` |
+| 08–09 | Yanlış parola, olmayan e-posta | 401, aynı mesaj |
+| 10 | `/auth/me` token ile | 200, A |
+| 11–14 | `/auth/me` token yok, `Bearer` yok, son harfi değişmiş, başka secret | 401 |
+| 15–16 | GET `/events`, `/events/upcoming` token'sız | 200 |
+| 17 | POST token'sız | 401 |
+| 18 | A oluşturur, body'de `owner: B` | 201, owner = A |
+| 19–20 | B, A'nın etkinliğine PATCH / DELETE | 403 |
+| 21 | A, `owner` değiştirmeye çalışır | 400 |
+| 22, 24 | PATCH / DELETE token'sız | 401 |
+| 23 | A, PATCH | 200 |
+| 25–26 | A, DELETE; tekrar DELETE | 204; 404 |
+
+Sprint 9 koleksiyonundaki (`requests/kampus-api.json`) GET istekleri token istemeden çalışmaya devam eder; POST, PATCH ve DELETE istekleri artık token olmadan 401 alır.
+
+Testten sonra `npm run seed` veritabanını yeniden başlangıç durumuna döndürür.
