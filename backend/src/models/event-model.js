@@ -22,6 +22,12 @@ const eventSchema = new mongoose.Schema(
     capacity: { type: Number, default: 0, min: 0 },
     location: { type: String, default: "" },
     description: { type: String, default: "" },
+    // Etkinliği oluşturan kullanıcı. Body'den değil, token'dan gelir.
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
   },
   {
     timestamps: true, // createdAt, updatedAt
