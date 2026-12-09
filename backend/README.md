@@ -11,12 +11,12 @@ Sprint 10 ile kullanıcılar kaydolur, giriş yapar ve JWT token alır. Etkinlik
 ```
 cd backend
 npm install
-cp .env.example .env      # MONGODB_URI ve JWT_SECRET satırlarını doldur
+cp .env.example .env      # MONGODB_URI, JWT_SECRET ve CORS_ORIGIN satırlarını doldur
 npm run seed              # seed kullanıcısı + 6 test etkinliği
 npm run dev
 ```
 
-Sunucu `http://localhost:3000` adresinde açılır. Açılırken `JWT_SECRET` ya da `JWT_EXPIRES_IN` yoksa hata verip durur; sonra veritabanına bağlanır, bağlanamazsa yine durur.
+Sunucu `http://localhost:3000` adresinde açılır. Açılırken `JWT_SECRET`, `JWT_EXPIRES_IN` ya da `CORS_ORIGIN` yoksa hata verip durur; sonra veritabanına bağlanır, bağlanamazsa yine durur.
 
 | Komut | Ne yapar |
 | ----- | -------- |
@@ -33,6 +33,7 @@ Sunucu `http://localhost:3000` adresinde açılır. Açılırken `JWT_SECRET` ya
 | `MONGODB_URI` | hayır (yerel `mongodb://localhost:27017/kampus`) | Veritabanı adresi. Atlas için `mongodb+srv://...mongodb.net/kampus` |
 | `JWT_SECRET` | **evet** | Token'ları imzalayan gizli anahtar. Uzun ve rastgele olmalı |
 | `JWT_EXPIRES_IN` | **evet** | Token'ın geçerlilik süresi, ör. `1h` |
+| `CORS_ORIGIN` | **evet** | Tarayıcıdan istek atmasına izin verilen tek adres (frontend), ör. `http://localhost:5173`. Sonunda `/` olmaz; `localhost` ile `127.0.0.1` farklı sayılır |
 
 Rastgele bir secret üretmek için:
 
@@ -150,8 +151,8 @@ Authorization: Bearer eyJhbGciOi…
 ```
 backend/
   src/
-    app.js                           Express uygulaması, route'lar (/auth, /events), hata yakalayıcı
-    server.js                        .env'i okur, secret yoksa durur, veritabanına bağlanır, portu dinler
+    app.js                           Express uygulaması, CORS (yalnızca CORS_ORIGIN), route'lar (/auth, /events), hata yakalayıcı
+    server.js                        .env'i okur, secret ya da CORS_ORIGIN yoksa durur, veritabanına bağlanır, portu dinler
     seed.js                          Seed kullanıcısını ve test etkinliklerini yükler
     config/db.js                     Mongoose bağlantısı, bağlantı olayları, düzgün kapanış
     middleware/auth.js               Bearer token'ı doğrular, req.user = { id }
