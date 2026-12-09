@@ -4,23 +4,23 @@ import { formatDate } from "../../utils/format-date";
 
 interface EventDetailProps {
   event: CampusEvent;
+  canEdit: boolean; // giriş yapan kullanıcı etkinliğin sahibi mi?
 }
 
-function EventDetail({ event }: EventDetailProps) {
+function EventDetail({ event, canEdit }: EventDetailProps) {
   return (
     <article className="detay">
-      {event.image && (
-        <figure>
-          <img src={event.image} alt={`${event.title} afişi`} />
-          <figcaption>{event.title} afişi</figcaption>
-        </figure>
-      )}
+      <figure>
+        <img src="/afis.svg" alt={`${event.title} afişi`} />
+        <figcaption>{event.title} afişi</figcaption>
+      </figure>
       <section className="kunye-kutusu">
         <h3>Etkinlik Künyesi</h3>
         <dl className="kunye">
           <dt>Tarih</dt>
           <dd>
-            {formatDate(event.date)}, {event.time}
+            {formatDate(event.date)}
+            {event.time && `, ${event.time}`}
           </dd>
           <dt>Yer</dt>
           <dd>{event.location}</dd>
@@ -38,9 +38,11 @@ function EventDetail({ event }: EventDetailProps) {
         <Link className="buton" to="/events">
           &larr; Listeye dön
         </Link>
-        <Link className="buton" to={`/admin/${event.id}/edit`}>
-          Bu etkinliği güncelle
-        </Link>
+        {canEdit && (
+          <Link className="buton" to={`/admin/${event._id}/edit`}>
+            Bu etkinliği güncelle
+          </Link>
+        )}
       </div>
     </article>
   );

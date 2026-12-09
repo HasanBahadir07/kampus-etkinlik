@@ -12,7 +12,8 @@ function EventCard({ event }: EventCardProps) {
       <h3>{event.title}</h3>
       <span className="kategori">{event.category}</span>
       <p>
-        <strong>Tarih:</strong> {formatDate(event.date)}, {event.time}
+        <strong>Tarih:</strong> {formatDate(event.date)}
+        {event.time && `, ${event.time}`}
       </p>
       <p>
         <strong>Yer:</strong> {event.location}
@@ -21,7 +22,7 @@ function EventCard({ event }: EventCardProps) {
         <strong>Kontenjan:</strong> {event.capacity} kişi
       </p>
       <p>{event.description}</p>
-      <Link to={`/events/${event.id}`}>Detayları gör &rarr;</Link>
+      <Link to={`/events/${event._id}`}>Detayları gör &rarr;</Link>
     </article>
   );
 }

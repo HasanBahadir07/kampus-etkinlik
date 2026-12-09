@@ -1,53 +1,70 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { events as initialEvents } from "../data/events";
-import type {
-  CampusEvent,
-  Category,
-  EventFormData,
-} from "../types/campus-event";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { getErrorMessage } from "../api/client";
+import * as eventService from "../api/event-service";
+import type { CampusEvent, EventFormData } from "../types/campus-event";
+import { toPayload } from "../utils/event-payload";
 
 interface EventsContextValue {
   events: CampusEvent[];
-  addEvent: (data: EventFormData) => void;
-  updateEvent: (id: string, data: EventFormData) => void;
-  deleteEvent: (id: string) => void;
+  loading: boolean;
+  error: string;
+  addEvent: (data: EventFormData) => Promise<void>;
+  updateEvent: (id: string, data: EventFormData) => Promise<void>;
+  deleteEvent: (id: string) => Promise<void>;
 }
 
 const EventsContext = createContext<EventsContextValue | null>(null);
 
-// Form verisini CampusEvent'e çevirir
-function toEvent(id: string, data: EventFormData): CampusEvent {
-  return {
-    id,
-    title: data.title.trim(),
-    category: data.category as Category,
-    capacity: Number(data.capacity),
-    date: data.date,
-    time: data.time,
-    location: data.location.trim(),
-    description: data.description.trim(),
-    image: data.image,
-  };
-}
-
 export function EventsProvider({ children }: { children: ReactNode }) {
-  const [events, setEvents] = useState<CampusEvent[]>(initialEvents);
+  const [events, setEvents] = useState<CampusEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  function addEvent(data: EventFormData) {
-    setEvents((prev) => [...prev, toEvent(`event-${Date.now()}`, data)]);
+  // Bileşen ilk açıldığında bir kez: boş bağımlılık dizisi → sonsuz döngü yok
+  useEffect(() => {
+    let cancelled = false;
+    eventService
+      .getEvents()
+      .then((list) => {
+        if (!cancelled) setEvents(list);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Sıra: önce API, sonra state. İstek başarısız olursa hata fırlar, state değişmez.
+  async function addEvent(data: EventFormData) {
+    const created = await eventService.createEvent(toPayload(data));
+    // Form verisini değil backend'in yanıtını ekle: _id ve owner yalnızca yanıtta var
+    setEvents((prev) => [...prev, created]);
   }
 
-  function updateEvent(id: string, data: EventFormData) {
-    setEvents((prev) => prev.map((e) => (e.id === id ? toEvent(id, data) : e)));
+  async function updateEvent(id: string, data: EventFormData) {
+    const updated = await eventService.updateEvent(id, toPayload(data));
+    setEvents((prev) => prev.map((e) => (e._id === id ? updated : e)));
   }
 
-  function deleteEvent(id: string) {
-    setEvents((prev) => prev.filter((e) => e.id !== id));
+  async function deleteEvent(id: string) {
+    await eventService.deleteEvent(id);
+    setEvents((prev) => prev.filter((e) => e._id !== id));
   }
 
   return (
     <EventsContext.Provider
-      value={{ events, addEvent, updateEvent, deleteEvent }}
+      value={{ events, loading, error, addEvent, updateEvent, deleteEvent }}
     >
       {children}
     </EventsContext.Provider>
