@@ -2,9 +2,10 @@ import "dotenv/config";
 import app from "./app.js";
 import { connectDB } from "./config/db.js";
 
-// Token imzalamak için gereken ayarlar yoksa hiç başlama.
-// Koda yedek secret yazılmaz: secret yalnızca .env'den gelir.
-const REQUIRED_ENV = ["JWT_SECRET", "JWT_EXPIRES_IN"];
+// Token ve CORS için gereken ayarlar yoksa hiç başlama.
+// Koda yedek değer yazılmaz: secret ve izinli adres yalnızca .env'den gelir.
+// (CORS_ORIGIN boş kalırsa cors paketi her siteye izin verirdi.)
+const REQUIRED_ENV = ["JWT_SECRET", "JWT_EXPIRES_IN", "CORS_ORIGIN"];
 const missing = REQUIRED_ENV.filter((key) => !process.env[key]);
 if (missing.length > 0) {
   console.error(
